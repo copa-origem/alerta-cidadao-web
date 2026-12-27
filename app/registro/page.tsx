@@ -11,13 +11,16 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import Link from "next/link"
 import { Eye, EyeOff, ArrowLeft } from "lucide-react"
 
-import { createUserWithEmailAndPassword } from "firebase/auth"
+import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth"
+import { toast } from "sonner"
+import { authErrorMessage } from "@/lib/auth-errors"
 import { auth } from "../firebase"
 
 export default function RegistroPage() {
   const router = useRouter()
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
+  const [isSubmitting, setIsSubmitting] = useState(false)
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -29,13 +32,21 @@ export default function RegistroPage() {
     e.preventDefault()
 
     if (formData.password !== formData.confirmPassword) {
-      alert("As senhas não coincidem")
+      toast.error("As senhas não coincidem.")
       return
     }
 
-    await createUserWithEmailAndPassword(auth, formData.email, formData.password);
-    router.push("/");
-
+    setIsSubmitting(true)
+    try {
+      const { user } = await createUserWithEmailAndPassword(auth, formData.email, formData.password)
+      await updateProfile(user, { displayName: formData.name.trim() })
+      await user.getIdToken(true)
+      router.push("/")
+    } catch (error) {
+      toast.error(authErrorMessage(error))
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -129,8 +140,12 @@ export default function RegistroPage() {
                 </div>
               </div>
 
-              <Button type="submit" className="w-full bg-primary text-primary-foreground hover:bg-primary/90">
-                Criar conta
+              <Button
+                type="submit"
+                className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
+                disabled={isSubmitting}
+              >
+                {isSubmitting ? "Criando conta..." : "Criar conta"}
               </Button>
 
               <div className="text-center text-sm">
