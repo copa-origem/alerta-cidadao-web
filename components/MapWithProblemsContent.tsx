@@ -1,9 +1,12 @@
 "use client"
 import React, { useEffect, useState } from "react";
 import { GoogleMap, Marker, useJsApiLoader, InfoWindow } from '@react-google-maps/api';
-import { useAuth } from "../hooks/useAuth";
+import { toast } from "sonner";
+import { useAuth } from "@/hooks/useAuth";
 import { useSocket } from '@/hooks/useSocket';
 import { useSearchParams } from "next/navigation";
+import { apiRequest, errorMessage } from "@/lib/api";
+import type { MapProblem, VoteType } from "@/lib/types";
 
 
 const containerStyle = {
@@ -13,13 +16,10 @@ const containerStyle = {
 
 function MapWithProblemsContent() {
     const [center, setCenter] = useState({ lat: -12.9714, lng: -38.5014});
-    const [problems, setProblems] = useState([]);
-    const [activeMarker, setActiveMarker] = useState(null);
+    const [problems, setProblems] = useState<MapProblem[]>([]);
+    const [activeMarker, setActiveMarker] = useState<string | null>(null);
 
     const { user } = useAuth();
-    const [token, setToken] = useState<string | null>(null);
-
-    const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
     const params = useSearchParams();
 
@@ -30,73 +30,50 @@ function MapWithProblemsContent() {
     const lng = lngParam ? parseFloat(lngParam) : null;
 
     const { isLoaded } = useJsApiLoader({
-        googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY
+        googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? ""
     });
 
-    useEffect(() => {
-        if (user) {
-        user.getIdToken().then((t) => setToken(t));
-        }
-    }, [user]);
-
-    const socket = useSocket(token);
+    const socket = useSocket(user);
 
     useEffect(() => {
         if (!socket) return;
 
-        socket.on('map-update', (data: any) => {
-            setProblems((prevMarkers) => {
-                const exists = prevMarkers.find(m => m.id == data.id);
-                if (exists) return prevMarkers;
-
-                return [...prevMarkers, data];
-            });
+        socket.on('map-update', (problem: MapProblem) => {
+            setProblems((current) =>
+                current.some(({ id }) => id === problem.id) ? current : [...current, problem]);
+        });
+        socket.on('map-remove', ({ id }: { id: string }) => {
+            setProblems((current) => current.filter((problem) => problem.id !== id));
         });
 
         return () => {
             socket.off('map-update');
+            socket.off('map-remove');
         };
     }, [socket]);
 
     useEffect(() => {
-        const fetchProblems = async () => {
-            try {
-                const res = await fetch(`${API_URL}/problems/map`);
-                const data = await res.json();
-                setProblems(data);
-                if (lat && lng) {
-                    setCenter({ lat: lat, lng: lng });
-                } else if (data.length > 0) {
-                    setCenter({ lat: data[0].latitude, lng: data[0].longitude });
-                }
-            } catch (error) {
-                console.error("Erro ao buscar problemas:", error);
+        if (lat !== null && lng !== null) setCenter({ lat, lng });
+
+        apiRequest<MapProblem[]>("/problems/map").then((data) => {
+            setProblems(data);
+            if ((lat === null || lng === null) && data.length > 0) {
+                setCenter({ lat: data[0].latitude, lng: data[0].longitude });
             }
-        };
+        }).catch((error) => toast.error(errorMessage(error)));
+    }, [lat, lng]);
 
-        fetchProblems();
-    }, []);
-
-    const vote = async (id, type) => {
+    const vote = async (problemId: string, type: VoteType) => {
         try {
-            const token = await user.getIdToken();
-
-            const res = await fetch(`${API_URL}/votes`, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "Authorization": `Bearer ${token}`
-                },
-                body: JSON.stringify({ problemId: id, type: type})
-            });
-
-            const data = await res.json();
-            if (!res.ok) throw new Error(data.message);
-            
-            alert("Voto Registrado com sucesso!");
+            await apiRequest("/votes", { method: "POST", authenticated: true, body: { problemId, type } });
+            if (type === "NON_EXISTENT") {
+                setProblems((current) => current.map((problem) => problem.id === problemId
+                    ? { ...problem, votesNotExistsCount: problem.votesNotExistsCount + 1 }
+                    : problem));
+            }
+            toast.success("Voto registrado!");
         } catch (error) {
-            alert(error.message)
-            console.error("Erro:", error);
+            toast.error(errorMessage(error));
         }
     }
 

@@ -1,34 +1,31 @@
-import { useEffect, useState } from 'react';
-import { io, Socket } from 'socket.io-client';
+import { useEffect, useState } from "react"
+import type { User } from "firebase/auth"
+import { io, type Socket } from "socket.io-client"
+import { API_URL } from "@/lib/api"
 
-const SOCKET_URL = process.env.NEXT_PUBLIC_API_URL;
+export function useSocket(user: User | null) {
+  const [socket, setSocket] = useState<Socket | null>(null)
 
-export const useSocket = (token: string | null) => {
-    const [socket, setSocket] = useState<Socket | null>(null);
+  useEffect(() => {
+    if (!user) return
 
-    useEffect(() => {
-        if (!token) return;
+    const instance = io(API_URL, {
+      auth: (send) => {
+        user.getIdToken().then(
+          (token) => send({ token }),
+          () => send({}),
+        )
+      },
+      transports: ["websocket"],
+      reconnectionAttempts: 5,
+    })
+    setSocket(instance)
 
-        const socketInstance = io(SOCKET_URL, {
-            query: {token},
-            transports: ['websocket'],
-            reconnectionAttempts: 5,
-        });
+    return () => {
+      instance.disconnect()
+      setSocket(null)
+    }
+  }, [user])
 
-        socketInstance.on('connect', () => {
-            console.log('Socket conectado:', socketInstance.id);
-        });
-
-        socketInstance.on('disconnect', () => {
-            console.log('socket desconectado');
-        });
-
-        setSocket(socketInstance);
-
-        return () => {
-            socketInstance.disconnect();
-        };
-    }, [token]);
-
-    return socket;
-};
+  return socket
+}
