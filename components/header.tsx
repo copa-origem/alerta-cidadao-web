@@ -6,22 +6,15 @@ import { Menu, User, LogOut } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 
-import { useEffect, useState } from "react"
-import { signOut, onAuthStateChanged } from "firebase/auth";
+import { signOut } from "firebase/auth"
 
+import { useAuth } from "@/hooks/useAuth"
 import { auth } from "../app/firebase"
 
 export function Header() {
   const router = useRouter()
 
-  const [user, setUser] = useState<any>(null);
-
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
-      setUser(currentUser);
-    });
-    return () => unsubscribe();
-  }, []);
+  const { user } = useAuth()
 
   const handleLogout = async () => {
     await signOut(auth)

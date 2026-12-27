@@ -11,6 +11,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import Link from "next/link"
 import { Eye, EyeOff, ArrowLeft } from "lucide-react"
 
+import { toast } from "sonner"
+import { authErrorMessage } from "@/lib/auth-errors"
 import { auth } from "../firebase";
 import {
     signInWithEmailAndPassword,
@@ -26,19 +28,27 @@ export default function EntrarPage() {
     password: "",
   })
 
-  const provider = new GoogleAuthProvider();
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
+  const signIn = async (request: () => Promise<unknown>) => {
+    setIsSubmitting(true)
+    try {
+      await request()
+      router.push("/")
+    } catch (error) {
+      const message = authErrorMessage(error)
+      if (message) toast.error(message)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    await signInWithEmailAndPassword(auth, formData.email, formData.password)
-    router.push("/")
+    return signIn(() => signInWithEmailAndPassword(auth, formData.email, formData.password))
   }
 
-  const handleGoogleLogin = async () => {
-    await signInWithPopup(auth, provider)
-    router.push("/")
-  }
+  const handleGoogleLogin = () => signIn(() => signInWithPopup(auth, new GoogleAuthProvider()))
 
   return (
     <div className="flex min-h-screen items-center justify-center px-4 py-8">
@@ -94,8 +104,12 @@ export default function EntrarPage() {
                 </div>
               </div>
 
-              <Button type="submit" className="w-full bg-primary text-primary-foreground hover:bg-primary/90">
-                Entrar
+              <Button
+                type="submit"
+                className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
+                disabled={isSubmitting}
+              >
+                {isSubmitting ? "Entrando..." : "Entrar"}
               </Button>
 
               <div className="relative">
@@ -107,7 +121,7 @@ export default function EntrarPage() {
                 </div>
               </div>
 
-              <Button type="button" variant="outline" className="w-full bg-transparent" onClick={handleGoogleLogin}>
+              <Button type="button" variant="outline" className="w-full bg-transparent" onClick={handleGoogleLogin} disabled={isSubmitting}>
                 <svg className="mr-2 h-4 w-4" viewBox="0 0 24 24">
                   <path
                     d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
