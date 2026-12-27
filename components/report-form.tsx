@@ -13,7 +13,6 @@ import { Card } from "@/components/ui/card"
 
 import { GoogleMap, Marker, useJsApiLoader } from '@react-google-maps/api'
 import { MapWithMarker } from "./MapWithMarker"
-import { ImageUploadButton } from "./ImageUploadButton"
 import { useAuth } from "../hooks/useAuth"
 
 const formSchema = z.object({
