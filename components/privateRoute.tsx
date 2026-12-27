@@ -1,8 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useAuthState } from "react-firebase-hooks/auth";
-import { auth } from "@/app/firebase";
+import { useAuth } from "@/hooks/useAuth";
 import { ReactNode, useEffect } from "react";
 
 interface PrivateRouteProps {
@@ -10,7 +9,7 @@ interface PrivateRouteProps {
 }
 
 export default function PrivateRoute({ children }: PrivateRouteProps) {
-  const [user, loading] = useAuthState(auth);
+  const { user, loading } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
