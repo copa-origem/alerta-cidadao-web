@@ -9,24 +9,25 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { toast } from "sonner" // ou a lib de toast que você usa
+import { toast } from "sonner"
 
 import { useSocket } from '@/hooks/useSocket';
 import { useAuth } from "@/hooks/useAuth"
+import { apiRequest, errorMessage, fetchCategory } from "@/lib/api"
+import type { IssueType } from "@/lib/types"
+
+const REPORT_TIMEOUT_MS = 60_000
 
 export default function GerarRelatorioPage() {
   const router = useRouter()
   
   // Estados de Auth e Socket
   const { user } = useAuth();
-  const API_URL = process.env.NEXT_PUBLIC_API_URL;
-
-  const [token, setToken] = useState<string | null>(null);
   
   // Estados da UI
   const [pdfUrl, setPdfUrl] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
-  const [problematicas, setProblematicas] = useState<any[]>([])
+  const [problematicas, setProblematicas] = useState<IssueType[]>([])
 
   // Estados do Filtro (Simplificado num objeto só)
   const [filters, setFilters] = useState({
@@ -39,105 +40,84 @@ export default function GerarRelatorioPage() {
   // Estado auxiliar só pra controlar o Select visual de nomes
   const [selectedCategoryName, setSelectedCategoryName] = useState("")
 
-  // 1. Pegar Token JWT
+  const socket = useSocket(user)
+
   useEffect(() => {
-    if (user) {
-      user.getIdToken().then((t) => setToken(t));
-    }
-  }, [user]);
+    if (!socket) return
 
-  const socket = useSocket(token);
-
-  // 2. Escutar Socket
-  useEffect(() => {
-    if (!socket) return;
-
-    socket.on('report_ready', (data: any) => {
-      console.log('📩 Relatório pronto recebido:', data);
-      setIsLoading(false);
-      setPdfUrl(data.downloadUrl);
-      toast.success("Relatório pronto para download!");
-    });
+    socket.on("report_ready", ({ downloadUrl }: { downloadUrl: string }) => {
+      setIsLoading(false)
+      setPdfUrl(downloadUrl)
+      toast.success("Relatório pronto para download!")
+    })
+    socket.on("report_failed", ({ message }: { message: string }) => {
+      setIsLoading(false)
+      toast.error(message)
+    })
 
     return () => {
-      socket.off('report_ready');
-    };
-  }, [socket]);
+      socket.off("report_ready")
+      socket.off("report_failed")
+    }
+  }, [socket])
 
-  // 3. Buscar Problemáticas quando mudar a Categoria
   useEffect(() => {
-    if (!selectedCategoryName) return;
+    if (!isLoading) return
 
-    const fetchCategoryData = async () => {
-      try {
-        // Assume que sua API busca pelo nome, ex: /categories/Infraestrutura Urbana
-        // EncodeURIComponent garante que espaços não quebrem a URL
-        const res = await fetch(`${API_URL}/categories/${encodeURIComponent(selectedCategoryName)}`)
-        
-        if (!res.ok) throw new Error("Falha ao buscar categoria");
-        
-        const categoryData = await res.json(); 
-        // O retorno depende da sua API. Assumindo que retorna um objeto ou array.
-        // Se retornar array, pega o primeiro.
-        const category = Array.isArray(categoryData) ? categoryData[0] : categoryData;
+    const timeout = setTimeout(() => {
+      setIsLoading(false)
+      toast.error("O relatório demorou demais. Tente novamente.")
+    }, REPORT_TIMEOUT_MS)
 
-        if (category) {
-          // Atualiza o filtro com o ID real da categoria (UUID)
-          setFilters(prev => ({ ...prev, categoryId: category.id }));
-          
-          // Popula o segundo select
-          if (category.issueTypes) {
-            setProblematicas(category.issueTypes);
-          }
-        }
+    return () => clearTimeout(timeout)
+  }, [isLoading])
 
-      } catch (error) {
-        console.error("Erro ao buscar dados da categoria:", error);
-      }
+  useEffect(() => {
+    if (!selectedCategoryName) return
+
+    let current = true
+    fetchCategory(selectedCategoryName).then(
+      (category) => {
+        if (!current) return
+        setFilters((previous) => ({ ...previous, categoryId: category.id }))
+        setProblematicas(category.issueTypes)
+      },
+      (error) => current && toast.error(errorMessage(error)),
+    )
+
+    return () => {
+      current = false
     }
+  }, [selectedCategoryName])
 
-    fetchCategoryData();
-  }, [selectedCategoryName]);
-
-  // 4. Enviar Pedido
   async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault(); // Impede recarregar a página
-    
-    if (!token) {
-      toast.error("Você precisa estar logado.");
-      return;
+    e.preventDefault()
+
+    if (!user) {
+      toast.error("Você precisa estar logado.")
+      return
     }
+    if (!socket?.connected) {
+      toast.error("Sem conexão em tempo real com o servidor. Recarregue a página.")
+      return
+    }
+
+    setIsLoading(true)
+    setPdfUrl(null)
 
     try {
-      setIsLoading(true);
-      setPdfUrl(null); // Limpa PDF anterior
-
-      // Limpa campos vazios antes de enviar
-      const filtersToSend = Object.fromEntries(
-        Object.entries(filters).filter(([_, v]) => v !== "")
-      );
-
-      const response = await fetch(`${API_URL}/reports/export`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({ filters: filtersToSend }) // Corrigido typo stringfy
-      });
-
-      if (response.ok) {
-        toast.info('Solicitação enviada! Aguardando processamento...', { duration: 5000 });
-      } else {
-        toast.error('Erro ao solicitar relatório');
-        setIsLoading(false);
-      }
+      const activeFilters = Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== ""))
+      await apiRequest("/reports/export", {
+        method: "POST",
+        authenticated: true,
+        body: { filters: activeFilters },
+      })
+      toast.info("Solicitação enviada! Aguardando processamento...")
     } catch (error) {
-      console.error(error);
-      toast.error('Erro de conexão com o servidor');
-      setIsLoading(false);
+      setIsLoading(false)
+      toast.error(errorMessage(error))
     }
-  };
+  }
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
@@ -274,7 +254,7 @@ export default function GerarRelatorioPage() {
                   <iframe src={pdfUrl} className="h-full w-full" title="Preview" />
                 </div>
                 <Button asChild size="lg" className="w-full bg-green-600 hover:bg-green-700">
-                  <a href={pdfUrl} download="relatorio_banger.pdf">
+                  <a href={pdfUrl} download="relatorio-alerta-cidadao.pdf">
                     <Download className="mr-2 h-5 w-5" />
                     Baixar Arquivo Agora
                   </a>

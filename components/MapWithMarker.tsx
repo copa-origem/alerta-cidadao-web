@@ -7,13 +7,17 @@ const containerStye = {
     height: "500px"
 };
 
-export function MapWithMarker({ onLocationChange }) {
+interface MapWithMarkerProps {
+    onLocationChange: (coords: google.maps.LatLngLiteral) => void;
+}
+
+export function MapWithMarker({ onLocationChange }: MapWithMarkerProps) {
     const { isLoaded } = useJsApiLoader({
-        googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY
+        googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? ""
     });
 
     const [center, setCenter] = useState({ lat: -12.9714, lng: -38.5014 });
-    const [marker, setMarker] = useState(null);
+    const [marker, setMarker] = useState<google.maps.LatLngLiteral | null>(null);
 
     useEffect(() => {
         if (navigator.geolocation) {
@@ -25,19 +29,20 @@ export function MapWithMarker({ onLocationChange }) {
                     };
                     setCenter(userLocation);
                     setMarker(userLocation);
-                    if (onLocationChange) onLocationChange(userLocation);
+                    onLocationChange(userLocation);
                 }
             );
         }
     }, [onLocationChange]);
 
-    const handleMapClick = (e) => {
+    const handleMapClick = (e: google.maps.MapMouseEvent) => {
+        if (!e.latLng) return;
         const newPosition = {
             lat: e.latLng.lat(),
             lng: e.latLng.lng()
         };
         setMarker(newPosition);
-        if (onLocationChange) onLocationChange(newPosition);
+        onLocationChange(newPosition);
     };
 
     if (!isLoaded) return <p>Carregando...</p>;

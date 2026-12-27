@@ -1,6 +1,6 @@
 "use client"
 
-import { FileText, MapPin, Calendar, Trash2, Edit, MoreVertical } from "lucide-react"
+import { FileText, MapPin, Trash2, MoreVertical } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { BottomNav } from "@/components/bottom-nav"
 import Link from "next/link"
@@ -9,69 +9,43 @@ import { useState, useEffect } from "react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Badge } from "@/components/ui/badge"
 
-import { useAuth } from "../../hooks/useAuth"; 
+import { toast } from "sonner"
+import { useAuth } from "@/hooks/useAuth"
+import { apiRequest, errorMessage } from "@/lib/api"
+import type { Problem, ProblemStatus } from "@/lib/types"
+
+const STATUS: Record<ProblemStatus, { label: string; className: string }> = {
+  OPEN: { label: "Aberto", className: "bg-blue-500/10 text-blue-700 border-blue-500/20" },
+  SOLVED: { label: "Resolvido", className: "bg-green-500/10 text-green-700 border-green-500/20" },
+}
 
 export default function MyReportsPage() {
-  const [reports, setReports] = useState([])
-  const { user } = useAuth()
+  const [reports, setReports] = useState<Problem[]>([])
+  const [isFetching, setIsFetching] = useState(true)
+  const { user, loading } = useAuth()
   const hasReports = reports.length > 0
   const router = useRouter()
-  const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
-  function handleClickDetails(lat, lng) {
+  function handleClickDetails(lat: number, lng: number) {
     router.push(`/explorar?lat=${lat}&lng=${lng}`)
   }
 
   useEffect(() => {
     if (!user) return
 
-    const fetchProblems = async () => {
-      try {
-          const res = await fetch(`${API_URL}/problems/my-problems`, {
-            method: "GET",
-            headers: {
-              "Content-Type": "application/json",
-              "Authorization": `Bearer ${user.accessToken}`,
-            },
-          }
-          );
-          const data = await res.json();
-          setReports(data);
-      } catch (error) {
-          console.error("Erro ao buscar problemas:", error);
-      }
-    };
+    apiRequest<Problem[]>("/problems/my-problems", { authenticated: true })
+      .then(setReports)
+      .catch((error) => toast.error(errorMessage(error)))
+      .finally(() => setIsFetching(false))
+  }, [user])
 
-    fetchProblems();
-  }, [user]);
-
-  const handleDelete = async (id: number) => {
+  const handleDelete = async (id: string) => {
     try {
-      const res = await fetch(`${API_URL}/problems/${id}`, {
-        method: "DELETE",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${user.accessToken}`,
-        },
-      })
-
-      alert("Problema deletado com sucesso!")
-      setReports(reports.filter((report) => report.id !== id))
+      await apiRequest(`/problems/${id}`, { method: "DELETE", authenticated: true })
+      setReports((current) => current.filter((report) => report.id !== id))
+      toast.success("Denúncia excluída.")
     } catch (error) {
-      console.error("Erro ao deletadar problema:", error)
-    }
-  }
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "Em Análise":
-        return "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 border-yellow-500/20"
-      case "Resolvido":
-        return "bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/20"
-      case "Pendente":
-        return "bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/20"
-      default:
-        return "bg-muted text-muted-foreground"
+      toast.error(errorMessage(error))
     }
   }
 
@@ -85,7 +59,9 @@ export default function MyReportsPage() {
 
       <main className="flex-1 px-4 py-6 pb-24">
         <div className="container mx-auto max-w-4xl">
-          {!user ? (
+          {loading || (user && isFetching) ? (
+            <p className="py-16 text-center text-muted-foreground">Carregando...</p>
+          ) : !user ? (
             // Not logged in state
             <div className="flex min-h-[400px] flex-col items-center justify-center text-center">
               <FileText className="mb-4 h-16 w-16 text-muted-foreground" />
@@ -136,16 +112,16 @@ export default function MyReportsPage() {
                       <div className="sm:w-1/3">
                         <img
                           src={report.imageUrl || "/placeholder.svg"}
-                          alt={report.title}
+                          alt={report.description}
                           className="h-48 w-full object-cover sm:h-full"
                         />
                       </div>
                       <div className="flex-1 p-4">
                         <div className="mb-3 flex items-start justify-between">
                           <div className="flex-1">
-                            <h3 className="mb-1 text-lg font-semibold">{report.title}</h3>
-                            <Badge variant="outline" className={getStatusColor(report.status)}>
-                              {report.description}
+                            <h3 className="mb-1 text-lg font-semibold">{report.issueType.title}</h3>
+                            <Badge variant="outline" className={STATUS[report.status].className}>
+                              {STATUS[report.status].label}
                             </Badge>
                           </div>
                           <DropdownMenu>
@@ -166,11 +142,11 @@ export default function MyReportsPage() {
                         <div className="space-y-2 text-sm text-muted-foreground">
                           <div className="flex items-center gap-2">
                             <FileText className="h-4 w-4" />
-                            <span>{report.issueType.title}</span>
+                            <span>{report.description}</span>
                           </div>
                           <div className="flex items-center gap-2">
                             <MapPin className="h-4 w-4" />
-                            <span>lng {report.longitude} | lat{report.latitude}</span>
+                            <span>{report.latitude.toFixed(5)}, {report.longitude.toFixed(5)}</span>
                           </div>
                         </div>
 
