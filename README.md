@@ -11,7 +11,7 @@
 
 ## 🔗 Live Demo & Resources
 
-🟢 **Live Application:** [https://alertacidadaoapp.vercel.app/](https://alertacidadaoapp.vercel.app/)  
+🟢 **Live Application:** [https://alerta-cidadao.rafaelrangelalmeida.com/](https://alerta-cidadao.rafaelrangelalmeida.com/)  
 ⚙️ **Backend Repository (NestJS/RabbitMQ):** [GitHub - Backend API](https://github.com/copa-origem/alerta-cidadao-api) *(Check this for the Event-Driven Architecture)*
 
 ---
@@ -57,12 +57,12 @@ To contribute or test the code on your machine:
 
 1. Clone the repository:
 ```bash
-    git clone https://github.com/copa-origem/client-next.git
+    git clone https://github.com/copa-origem/alerta-cidadao-web.git
 ```
 
 2. Install dependencies:
 ```bash
-    cd client-next
+    cd alerta-cidadao-web
     npm install
     # or
     yarn install
@@ -79,7 +79,7 @@ Create a .env.local file in the root directory and add your firebase and API key
     NEXT_PUBLIC_MESSAGING_SENDER_ID=your_sender_id
     NEXT_PUBLIC_APP_ID=your_app_id
     # If you are running the backend locally:
-    NEXT_PUBLIC_BACKEND_URL=http://localhost:3000
+    NEXT_PUBLIC_API_URL=http://localhost:3000
 ```
 
 4. Run the development server:
