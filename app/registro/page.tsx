@@ -11,7 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import Link from "next/link"
 import { Eye, EyeOff, ArrowLeft } from "lucide-react"
 
-import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth"
+import { createUserWithEmailAndPassword, sendEmailVerification, updateProfile } from "firebase/auth"
 import { toast } from "sonner"
 import { authErrorMessage } from "@/lib/auth-errors"
 import { auth } from "../firebase"
@@ -41,6 +41,10 @@ export default function RegistroPage() {
       const { user } = await createUserWithEmailAndPassword(auth, formData.email, formData.password)
       await updateProfile(user, { displayName: formData.name.trim() })
       await user.getIdToken(true)
+      await sendEmailVerification(user).then(
+        () => toast.success("Conta criada! Enviamos um link para confirmar seu email."),
+        () => toast.error("Conta criada, mas não foi possível enviar o email de confirmação. Use o botão de reenviar."),
+      )
       router.push("/")
     } catch (error) {
       toast.error(authErrorMessage(error))
