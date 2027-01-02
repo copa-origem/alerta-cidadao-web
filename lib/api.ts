@@ -1,3 +1,4 @@
+import type { User } from "firebase/auth"
 import { auth } from "@/app/firebase"
 import type { Category } from "@/lib/types"
 
@@ -20,6 +21,16 @@ interface RequestOptions {
   authenticated?: boolean
 }
 
+async function getVerifiedToken(user: User) {
+  let result = await user.getIdTokenResult()
+
+  // The link may have been opened after this token was issued.
+  if (!result.claims.email_verified) result = await user.getIdTokenResult(true)
+  if (!result.claims.email_verified) throw new ApiError("Confirme seu email pelo link que enviamos para continuar.")
+
+  return result.token
+}
+
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = "GET", body, authenticated = false } = options
   const headers: Record<string, string> = {}
@@ -27,9 +38,8 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   if (body !== undefined) headers["Content-Type"] = "application/json"
 
   if (authenticated) {
-    const token = await auth.currentUser?.getIdToken()
-    if (!token) throw new ApiError(STATUS_MESSAGES[401])
-    headers.Authorization = `Bearer ${token}`
+    if (!auth.currentUser) throw new ApiError(STATUS_MESSAGES[401])
+    headers.Authorization = `Bearer ${await getVerifiedToken(auth.currentUser)}`
   }
 
   const response = await fetch(`${API_URL}${path}`, {
